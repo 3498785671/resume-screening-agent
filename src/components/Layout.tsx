@@ -1,6 +1,7 @@
-import { NavLink, Outlet } from 'react-router-dom'
+import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { APP_NAME } from '../config'
-import { SlidersIcon, UploadIcon, RankIcon } from './Icons'
+import { useAppStore } from '../store'
+import { SlidersIcon, UploadIcon, RankIcon, SparklesIcon } from './Icons'
 
 const navItems = [
   { to: '/config', label: '岗位配置', icon: <SlidersIcon /> },
@@ -9,6 +10,14 @@ const navItems = [
 ]
 
 export default function Layout() {
+  const navigate = useNavigate()
+  const { resetDemo } = useAppStore()
+
+  function handleOneClickDemo() {
+    resetDemo()
+    navigate('/results')
+  }
+
   return (
     <div className="app">
       <header className="app-header">
@@ -29,6 +38,9 @@ export default function Layout() {
               </NavLink>
             ))}
           </nav>
+          <button className="btn btn-primary btn-sm demo-btn" onClick={handleOneClickDemo}>
+            <SparklesIcon /> 一键演示
+          </button>
         </div>
       </header>
       <main className="app-main">

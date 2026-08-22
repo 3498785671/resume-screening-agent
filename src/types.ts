@@ -37,6 +37,7 @@ export interface SkillMatch {
   skill: string
   matched: boolean
   evidence: string
+  related?: string[] // 未直接匹配时，存在同类/可迁移的相关技能
 }
 
 export interface CriterionAssessment {

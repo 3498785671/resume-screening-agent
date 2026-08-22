@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { STORAGE_KEYS } from './config'
 import type { JobRequirement, Resume } from './types'
@@ -19,6 +19,9 @@ interface AppStore {
   clearResumes: () => void
   loadDemo: () => void
   clearAll: () => void
+  resetDemo: () => void
+  autoScoreRequested: boolean
+  setAutoScoreRequested: (v: boolean) => void
 }
 
 const StoreContext = createContext<AppStore | null>(null)
@@ -31,6 +34,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     null,
   )
   const [seeded, setSeeded] = useLocalStorage<boolean>(STORAGE_KEYS.seeded, false)
+  const [autoScoreRequested, setAutoScoreRequested] = useState(false)
 
   // 首次访问自动载入演示数据，保证打开即有内容可演示
   useEffect(() => {
@@ -84,8 +88,24 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
         setActiveJobId(null)
         setSeeded(true)
       },
+      resetDemo: () => {
+        setJobs([{ ...DEMO_JOB, createdAt: Date.now(), updatedAt: Date.now() }])
+        setResumes(
+          DEMO_RESUMES.map((r) => ({
+            ...r,
+            status: 'parsed' as const,
+            result: undefined,
+            parsed: undefined,
+            createdAt: Date.now(),
+          })),
+        )
+        setActiveJobId(DEMO_JOB.id)
+        setAutoScoreRequested(true)
+      },
+      autoScoreRequested,
+      setAutoScoreRequested,
     }
-  }, [jobs, resumes, activeJobId, setJobs, setResumes, setActiveJobId, setSeeded])
+  }, [jobs, resumes, activeJobId, autoScoreRequested, setJobs, setResumes, setActiveJobId, setSeeded])
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
 }

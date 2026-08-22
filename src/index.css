@@ -1064,6 +1064,113 @@ mark {
   overflow-y: auto;
 }
 
+/* ============ 候选人对比图 ============ */
+.compare-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.compare-chip {
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  cursor: pointer;
+  font-size: 13px;
+  font-family: inherit;
+  color: var(--text);
+  transition: all 0.15s;
+}
+
+.compare-chip:hover {
+  border-color: var(--primary);
+}
+
+.compare-chip.active {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary);
+  font-weight: 500;
+}
+
+.compare-legend {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.compare-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.compare-legend-item i {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  display: inline-block;
+}
+
+.compare-groups {
+  display: flex;
+  gap: 20px;
+}
+
+.compare-group {
+  flex: 1;
+}
+
+.compare-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  height: 150px;
+  border-bottom: 1px solid var(--border);
+}
+
+.compare-bar-col {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.compare-bar-val {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.compare-bar {
+  width: 60%;
+  max-width: 44px;
+  border-radius: 4px 4px 0 0;
+  transition: height 0.3s ease;
+}
+
+.compare-group-title {
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-secondary);
+  margin-top: 8px;
+}
+
+/* ============ 一键演示按钮 ============ */
+.demo-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+  margin-left: -12px;
+}
+
 /* ============ 响应式 ============ */
 @media (max-width: 640px) {
   .app-header-inner {

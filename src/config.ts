@@ -1,9 +1,9 @@
 export const APP_NAME = '简历筛选 Agent'
 export const APP_SUBTITLE = '智能简历解析 · 岗位匹配 · 自动评分'
 
-// DeepSeek API 配置
-export const DEEPSEEK_API_KEY: string = import.meta.env.VITE_DEEPSEEK_API_KEY ?? ''
-export const DEEPSEEK_API_URL = 'https://api.deepseek.com/chat/completions'
+// DeepSeek 代理云函数（密钥保存在云函数服务端环境变量，前端不再暴露 Key）
+export const DEEPSEEK_PROXY_URL =
+  'https://projectname-prod-d1e273j1c8ca559-1457424634.ap-shanghai.app.tcloudbase.com/deepseek-proxy'
 export const DEEPSEEK_MODEL = 'deepseek-v4-flash'
 
 // localStorage 持久化键

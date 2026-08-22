@@ -32,7 +32,7 @@ export function buildSystemPrompt(): string {
   "skills": ["从简历中识别出的技能列表"],
   "summary": "一句话概括候选人背景",
   "skillMatches": [
-    {"skill": "岗位必备技能名", "matched": true或false, "evidence": "简历中的证据，未提及则填 \"未提及\""}
+    {"skill": "岗位必备技能名", "matched": true或false, "related": ["相关技能名1", "相关技能名2"], "evidence": "简历中的证据或相关技能说明"}
   ],
   "assessments": [
     {"label": "技能匹配", "required": "岗位技能要求概述", "actual": "候选人技能现状", "matched": true或false, "score": 0到100, "comment": "一句话说明"},
@@ -45,7 +45,12 @@ export function buildSystemPrompt(): string {
   "recommendation": "强烈推荐 / 推荐 / 待定 / 不推荐 四选一"
 }
 
-注意：skillMatches 数组中的每一项 skill 必须严格对应岗位的每一项必备技能，一一列出。`
+注意：skillMatches 数组中的每一项 skill 必须严格对应岗位的每一项必备技能，一一列出。
+
+skillMatches 的三态判断规则：
+- 若简历明确具备该技能 → matched=true，related 为空数组，evidence 写简历中的具体证据。
+- 若简历不具备该技能，但具备同类、可快速迁移的相关技能（例如：岗位要求 Vue，候选人掌握 React/Angular 等其他前端框架；岗位要求 MySQL，候选人掌握 PostgreSQL；岗位要求 Webpack，候选人掌握 Vite/Rollup）→ matched=false，related 填入这些相关技能名（1-3 个），evidence 写"候选人掌握 XX，与 YY 同类，可快速迁移"。
+- 若完全无任何相关技能 → matched=false，related 为空数组，evidence 填 "未提及"。`
 }
 
 export function buildUserPrompt(job: JobRequirement, resumeText: string): string {
@@ -81,14 +86,31 @@ function clampScore(n: number): number {
   return Math.max(0, Math.min(100, Math.round(n)))
 }
 
-function normalizeRecommendation(v: unknown, matchScore: number): Recommendation {
-  if (typeof v === 'string' && RECOMMENDATIONS.includes(v as Recommendation)) {
-    return v as Recommendation
-  }
+export function deriveRecommendation(matchScore: number): Recommendation {
   if (matchScore >= 80) return '强烈推荐'
   if (matchScore >= 65) return '推荐'
   if (matchScore >= 50) return '待定'
   return '不推荐'
+}
+
+// 根据三项维度分数 + 权重实时重算综合匹配度（无需重新调用大模型）
+export function computeMatchScore(
+  assessments: CriterionAssessment[],
+  weights: { skills: number; experience: number; education: number },
+): number {
+  const scoreByLabel = new Map(assessments.map((a) => [a.label, a.score]))
+  const s = scoreByLabel.get('技能匹配') ?? 0
+  const e = scoreByLabel.get('工作经验') ?? 0
+  const d = scoreByLabel.get('学历') ?? 0
+  const total = weights.skills + weights.experience + weights.education || 1
+  return clampScore((s * weights.skills + e * weights.experience + d * weights.education) / total)
+}
+
+function normalizeRecommendation(v: unknown, matchScore: number): Recommendation {
+  if (typeof v === 'string' && RECOMMENDATIONS.includes(v as Recommendation)) {
+    return v as Recommendation
+  }
+  return deriveRecommendation(matchScore)
 }
 
 function normalizeAssessments(raw: unknown): CriterionAssessment[] {
@@ -144,6 +166,7 @@ function normalizeSkillMatches(raw: unknown, job: JobRequirement): SkillMatch[] 
     if (src) {
       m.matched = src.matched === true
       m.evidence = asString(src.evidence) || (m.matched ? '' : '未提及')
+      m.related = asStringArray(src.related)
     }
   })
   return result
@@ -156,14 +179,7 @@ export function parseScreeningResult(
   const assessments = normalizeAssessments(raw.assessments)
 
   // 按岗位权重计算综合匹配度
-  const scoreByLabel = new Map(assessments.map((a) => [a.label, a.score]))
-  const s = scoreByLabel.get('技能匹配') ?? 0
-  const e = scoreByLabel.get('工作经验') ?? 0
-  const d = scoreByLabel.get('学历') ?? 0
-  const total = job.weights.skills + job.weights.experience + job.weights.education || 1
-  const matchScore = clampScore(
-    (s * job.weights.skills + e * job.weights.experience + d * job.weights.education) / total,
-  )
+  const matchScore = computeMatchScore(assessments, job.weights)
 
   const parsed: ParsedResume = {
     name: asString(raw.name) || '未知',

@@ -1,13 +1,14 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAppStore } from '../store'
 import type { Resume, Recommendation } from '../types'
 import { chatJSON } from '../lib/deepseek'
-import { buildSystemPrompt, buildUserPrompt, parseScreeningResult } from '../lib/scoring'
+import { buildSystemPrompt, buildUserPrompt, parseScreeningResult, computeMatchScore, deriveRecommendation } from '../lib/scoring'
 import { exportCSV, exportExcel } from '../lib/export'
 import ScoreRing, { scoreColor } from '../components/ScoreRing'
 import KeywordHighlight from '../components/KeywordHighlight'
-import { CheckIcon, RefreshIcon, SparklesIcon, SearchIcon, DownloadIcon } from '../components/Icons'
+import CompareChart from '../components/CompareChart'
+import { CheckIcon, XIcon, RefreshIcon, SparklesIcon, SearchIcon, DownloadIcon } from '../components/Icons'
 
 const RECO_CLASS: Record<Recommendation, string> = {
   强烈推荐: 'tag-success',
@@ -16,10 +17,24 @@ const RECO_CLASS: Record<Recommendation, string> = {
   不推荐: 'tag-danger',
 }
 
+interface RankedResume extends Resume {
+  effectiveScore: number
+  effectiveRecommendation: Recommendation
+}
+
 type SortBy = 'score' | 'name'
 
 export default function ResultsPage() {
-  const { jobs, activeJobId, setActiveJobId, activeJob, resumes, updateResume } = useAppStore()
+  const {
+    jobs,
+    activeJobId,
+    setActiveJobId,
+    activeJob,
+    resumes,
+    updateResume,
+    autoScoreRequested,
+    setAutoScoreRequested,
+  } = useAppStore()
   const navigate = useNavigate()
   const [scoring, setScoring] = useState(false)
   const [progress, setProgress] = useState<{ current: number; total: number; name: string } | null>(
@@ -38,32 +53,55 @@ export default function ResultsPage() {
       setError('请先在「岗位配置」中创建并选择岗位')
       return
     }
+    const job = activeJob
     setScoring(true)
     setError(null)
     setProgress({ current: 0, total: targets.length, name: '' })
 
     const system = buildSystemPrompt()
-    for (let i = 0; i < targets.length; i++) {
-      const resume = targets[i]
-      setProgress({ current: i, total: targets.length, name: resume.fileName })
+    let done = 0
+    const CONCURRENCY = 3
+
+    async function scoreOne(resume: Resume) {
       updateResume(resume.id, { status: 'scoring', error: undefined })
       try {
-        const user = buildUserPrompt(activeJob, resume.rawText)
+        const user = buildUserPrompt(job, resume.rawText)
         const raw = await chatJSON(system, user)
-        const { parsed, result } = parseScreeningResult(raw, activeJob)
+        const { parsed, result } = parseScreeningResult(raw, job)
         updateResume(resume.id, { status: 'scored', parsed, result, error: undefined })
       } catch (e) {
         updateResume(resume.id, {
           status: 'error',
           error: e instanceof Error ? e.message : '评分失败',
         })
+      } finally {
+        done++
+        setProgress({ current: done, total: targets.length, name: resume.fileName })
       }
-      setProgress({ current: i + 1, total: targets.length, name: resume.fileName })
     }
+
+    // 并发评分（最多 3 个并行），加速批量处理
+    const queue = [...targets]
+    const workers = Array.from({ length: Math.min(CONCURRENCY, queue.length) }, async () => {
+      while (queue.length > 0) {
+        const resume = queue.shift()!
+        await scoreOne(resume)
+      }
+    })
+    await Promise.all(workers)
 
     setScoring(false)
     setProgress(null)
   }
+
+  // 一键演示：载入演示数据后自动触发评分
+  useEffect(() => {
+    if (!autoScoreRequested) return
+    setAutoScoreRequested(false)
+    const pending = resumes.filter((r) => !r.result)
+    if (pending.length > 0) void runScoring(pending)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoScoreRequested])
 
   function startScoring() {
     const pending = resumes.filter((r) => r.status !== 'scored' || !r.result)
@@ -79,25 +117,45 @@ export default function ResultsPage() {
   }
 
   const ranked = useMemo(() => {
+    const weights = activeJob?.weights ?? { skills: 50, experience: 30, education: 20 }
     const scored = resumes
       .filter((r) => r.status === 'scored' && r.result)
+      .map((r) => {
+        const score = computeMatchScore(r.result!.assessments, weights)
+        return {
+          ...r,
+          effectiveScore: score,
+          effectiveRecommendation: deriveRecommendation(score),
+        } satisfies RankedResume
+      })
       .sort((a, b) => {
-        if (sortBy === 'name') return (a.parsed?.name ?? a.fileName).localeCompare(b.parsed?.name ?? b.fileName)
-        return (b.result?.matchScore ?? 0) - (a.result?.matchScore ?? 0)
+        if (sortBy === 'name')
+          return (a.parsed?.name ?? a.fileName).localeCompare(b.parsed?.name ?? b.fileName)
+        return b.effectiveScore - a.effectiveScore
       })
     const unscored = resumes.filter((r) => r.status !== 'scored' || !r.result)
     return { scored, unscored }
-  }, [resumes, sortBy])
+  }, [resumes, sortBy, activeJob])
 
   const avgScore = useMemo(() => {
     const list = ranked.scored
     if (list.length === 0) return 0
-    return Math.round(list.reduce((s, r) => s + (r.result?.matchScore ?? 0), 0) / list.length)
+    return Math.round(list.reduce((s, r) => s + r.effectiveScore, 0) / list.length)
   }, [ranked.scored])
 
   const highlightKeywords = useMemo(
     () => [...(activeJob?.skills ?? []), ...(activeJob?.preferredSkills ?? [])],
     [activeJob],
+  )
+
+  const compareCandidates = useMemo(
+    () =>
+      ranked.scored.map((r) => ({
+        id: r.id,
+        name: r.parsed?.name ?? r.fileName,
+        assessments: r.result!.assessments,
+      })),
+    [ranked.scored],
   )
 
   return (
@@ -192,6 +250,8 @@ export default function ResultsPage() {
         )}
       </div>
 
+      {compareCandidates.length >= 2 && <CompareChart candidates={compareCandidates} />}
+
       {resumes.length === 0 ? (
         <div className="card">
           <div className="empty-state">
@@ -240,12 +300,12 @@ export default function ResultsPage() {
                     <div className={`rank-badge${i === 0 ? ' top1' : i === 1 ? ' top2' : i === 2 ? ' top3' : ''}`}>
                       {i + 1}
                     </div>
-                    <ScoreRing score={result.matchScore} size={56} />
+                    <ScoreRing score={r.effectiveScore} size={56} />
                     <div className="result-item-main">
                       <div className="result-item-name">
                         {r.parsed?.name ?? r.fileName}
-                        <span className={`tag ${RECO_CLASS[result.recommendation]}`}>
-                          {result.recommendation}
+                        <span className={`tag ${RECO_CLASS[r.effectiveRecommendation]}`}>
+                          {r.effectiveRecommendation}
                         </span>
                       </div>
                       <div className="result-item-meta">
@@ -263,9 +323,28 @@ export default function ResultsPage() {
                         {result.skillMatches.map((sm) => (
                           <span
                             key={sm.skill}
-                            className={`tag ${sm.matched ? 'tag-success' : 'tag-danger'}`}
+                            className={`tag ${
+                              sm.matched
+                                ? 'tag-success'
+                                : sm.related && sm.related.length > 0
+                                  ? 'tag-warning'
+                                  : 'tag-danger'
+                            }`}
+                            title={
+                              sm.matched
+                                ? undefined
+                                : sm.related && sm.related.length > 0
+                                  ? `相关技能：${sm.related.join('、')}`
+                                  : undefined
+                            }
                           >
-                            {sm.matched ? <CheckIcon width={11} height={11} /> : null}
+                            {sm.matched ? (
+                              <CheckIcon width={11} height={11} />
+                            ) : sm.related && sm.related.length > 0 ? (
+                              <span aria-hidden>〜</span>
+                            ) : (
+                              <XIcon width={11} height={11} />
+                            )}
                             {sm.skill}
                           </span>
                         ))}

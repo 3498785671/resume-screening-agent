@@ -17,6 +17,9 @@ dist-ssr
 .env.*
 !.env.example
 
+# EdgeOne Makers 部署缓存（含构建产物，勿提交）
+.edgeone
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

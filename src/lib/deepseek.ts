@@ -1,9 +1,4 @@
-import { DEEPSEEK_API_KEY, DEEPSEEK_API_URL, DEEPSEEK_MODEL } from '../config'
-
-interface ChatMessage {
-  role: 'system' | 'user'
-  content: string
-}
+import { DEEPSEEK_PROXY_URL } from '../config'
 
 function extractJSON(content: string): unknown {
   let text = content.trim()
@@ -39,28 +34,14 @@ export async function chatJSON(
   user: string,
   signal?: AbortSignal,
 ): Promise<Record<string, unknown>> {
-  if (!DEEPSEEK_API_KEY) {
-    throw new DeepSeekError('未配置 DeepSeek API Key，请在 .env 中设置 VITE_DEEPSEEK_API_KEY', 0)
-  }
-
   let res: Response
   try {
-    res = await fetch(DEEPSEEK_API_URL, {
+    res = await fetch(DEEPSEEK_PROXY_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${DEEPSEEK_API_KEY}`,
       },
-      body: JSON.stringify({
-        model: DEEPSEEK_MODEL,
-        messages: [
-          { role: 'system', content: system },
-          { role: 'user', content: user },
-        ] satisfies ChatMessage[],
-        temperature: 0.1,
-        response_format: { type: 'json_object' },
-        stream: false,
-      }),
+      body: JSON.stringify({ system, user }),
       signal,
     })
   } catch (e) {
@@ -71,7 +52,7 @@ export async function chatJSON(
   if (!res.ok) {
     const errText = await res.text().catch(() => '')
     throw new DeepSeekError(
-      `DeepSeek API 错误 (${res.status})：${errText.slice(0, 200)}`,
+      `AI 服务错误 (${res.status})：${errText.slice(0, 200)}`,
       res.status,
     )
   }
@@ -80,7 +61,7 @@ export async function chatJSON(
     choices?: Array<{ message?: { content?: string } }>
   }
   const content = data.choices?.[0]?.message?.content ?? ''
-  if (!content) throw new DeepSeekError('DeepSeek 返回为空', 0)
+  if (!content) throw new DeepSeekError('AI 返回为空', 0)
 
   return extractJSON(content) as Record<string, unknown>
 }

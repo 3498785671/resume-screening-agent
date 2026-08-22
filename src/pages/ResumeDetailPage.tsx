@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom'
 import { useAppStore } from '../store'
 import ScoreRing, { scoreColor } from '../components/ScoreRing'
 import KeywordHighlight from '../components/KeywordHighlight'
+import { computeMatchScore, deriveRecommendation } from '../lib/scoring'
 import type { Recommendation } from '../types'
 import { ArrowLeftIcon, CheckIcon, XIcon, SparklesIcon } from '../components/Icons'
 
@@ -39,6 +40,14 @@ export default function ResumeDetailPage() {
 
   const result = resume.result
   const parsed = resume.parsed
+  // 综合分随当前岗位权重实时重算（不重新调用大模型）
+  const effectiveScore = result
+    ? computeMatchScore(
+        result.assessments,
+        activeJob?.weights ?? { skills: 50, experience: 30, education: 20 },
+      )
+    : 0
+  const effectiveRecommendation = result ? deriveRecommendation(effectiveScore) : null
 
   return (
     <div>
@@ -47,11 +56,15 @@ export default function ResumeDetailPage() {
       </button>
 
       <div className="card detail-header">
-        <ScoreRing score={result?.matchScore ?? 0} size={76} />
+        <ScoreRing score={effectiveScore} size={76} />
         <div className="detail-header-info">
           <div className="detail-name">
             {parsed?.name ?? resume.fileName}
-            {result && <span className={`tag ${RECO_CLASS[result.recommendation]}`}>{result.recommendation}</span>}
+            {effectiveRecommendation && (
+              <span className={`tag ${RECO_CLASS[effectiveRecommendation]}`}>
+                {effectiveRecommendation}
+              </span>
+            )}
           </div>
           <div className="detail-meta">
             {parsed?.email && <span>邮箱：{parsed.email}</span>}
@@ -128,6 +141,10 @@ export default function ResumeDetailPage() {
                       {sm.matched ? (
                         <span className="tag tag-success">
                           <CheckIcon width={12} height={12} /> 匹配
+                        </span>
+                      ) : sm.related && sm.related.length > 0 ? (
+                        <span className="tag tag-warning" title={`相关技能：${sm.related.join('、')}`}>
+                          〜 相关经验
                         </span>
                       ) : (
                         <span className="tag tag-danger">
