@@ -30,3 +30,13 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# AI 工具 harness 目录（第三方 skill 误装产物，勿提交）
+.agent/
+.agents/
+.codex/
+.cursor/
+.gemini/
+.opencode/
+.claude/
+.grok/
