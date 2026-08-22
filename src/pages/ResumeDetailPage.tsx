@@ -108,7 +108,7 @@ export default function ResumeDetailPage() {
                   <div className="match-bar">
                     <div
                       className="match-bar-fill"
-                      style={{ width: `${a.score}%`, background: scoreColor(a.score) }}
+                      style={{ transform: `scaleX(${a.score / 100})`, background: scoreColor(a.score) }}
                     />
                   </div>
                   <div className="assess-card-comment">{a.comment || '—'}</div>

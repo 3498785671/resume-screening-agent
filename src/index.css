@@ -422,9 +422,11 @@ a {
 
 .progress-fill {
   height: 100%;
+  width: 100%;
   background: var(--primary);
   border-radius: 999px;
-  transition: width 0.3s ease;
+  transform-origin: left;
+  transition: transform 0.3s ease;
 }
 
 /* ============ 列表 ============ */
@@ -512,8 +514,10 @@ a {
 
 .match-bar-fill {
   height: 100%;
+  width: 100%;
   border-radius: 999px;
-  transition: width 0.4s ease;
+  transform-origin: left;
+  transition: transform 0.4s ease;
 }
 
 /* ============ 空状态 ============ */
@@ -1175,7 +1179,6 @@ mark {
   width: 60%;
   max-width: 44px;
   border-radius: 4px 4px 0 0;
-  transition: height 0.3s ease;
 }
 
 .compare-group-title {

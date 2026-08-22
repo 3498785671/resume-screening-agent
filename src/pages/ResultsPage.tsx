@@ -243,7 +243,9 @@ export default function ResultsPage() {
             <div className="progress-track">
               <div
                 className="progress-fill"
-                style={{ width: `${(progress.current / Math.max(1, progress.total)) * 100}%` }}
+                style={{
+                  transform: `scaleX(${progress.current / Math.max(1, progress.total)})`,
+                }}
               />
             </div>
           </div>
